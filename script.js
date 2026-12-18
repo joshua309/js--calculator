@@ -8,56 +8,69 @@ const equalsButton = document.querySelector('[data-action="equals"]');
 let currentNumber = "";
 let previousNumber = "";
 let operator = "";
+let justCalculated = false; // true right after "=" so the next digit starts fresh
 
-// Numbers and decimal point
-numberButtons.forEach(button => {
-  button.addEventListener("click", () => {
-    const value = button.dataset.number;
+// ---------- Logic (used by both buttons and keyboard) ----------
 
-    // Don't allow two decimal points
-    if (value === "." && currentNumber.includes(".")) return;
-
-    currentNumber += value;
-    display.textContent = currentNumber;
-  });
-});
-
-// Operators: + - * /
-operatorButtons.forEach(button => {
-  button.addEventListener("click", () => {
-    if (currentNumber === "") return;
-
-    // If there is already a pending operation, calculate it first
-    if (previousNumber !== "") {
-      calculate();
-    }
-
-    operator = button.dataset.operator;
-    previousNumber = currentNumber;
+function appendNumber(value) {
+  // Start fresh after "=" instead of appending to the result
+  if (justCalculated) {
     currentNumber = "";
-  });
-});
+    justCalculated = false;
+  }
 
-// Equals
-equalsButton.addEventListener("click", () => {
-  calculate();
-});
+  // Don't allow two decimal points
+  if (value === "." && currentNumber.includes(".")) return;
 
-// Clear
-clearButton.addEventListener("click", () => {
+  // "." on its own becomes "0."
+  if (value === "." && currentNumber === "") currentNumber = "0";
+
+  // No "000"
+  if (value === "0" && currentNumber === "0") return;
+
+  // "05" becomes "5"
+  if (currentNumber === "0" && value !== ".") currentNumber = "";
+
+  currentNumber += value;
+  display.textContent = currentNumber;
+}
+
+function chooseOperator(newOperator) {
+  if (currentNumber === "") {
+    // An operation is pending (e.g. "5 +"), so swap the operator
+    if (previousNumber !== "") {
+      operator = newOperator;
+    }
+    return;
+  }
+
+  // If there is already a pending operation, calculate it first
+  if (previousNumber !== "") {
+    calculate();
+  }
+
+  justCalculated = false;
+  operator = newOperator;
+  previousNumber = currentNumber;
+  currentNumber = "";
+}
+
+function clearAll() {
   currentNumber = "";
   previousNumber = "";
   operator = "";
+  justCalculated = false;
   display.textContent = "0";
-});
+}
 
-// Delete last digit
-deleteButton.addEventListener("click", () => {
+function deleteLast() {
+  // Nothing to delete if there's no number being typed, or a result is showing
+  if (currentNumber === "" || justCalculated) return;
+
   currentNumber = currentNumber.slice(0, -1);
   display.textContent = currentNumber === "" ? "0" : currentNumber;
-});
+}
 
-// The calculation
 function calculate() {
   if (previousNumber === "" || currentNumber === "" || operator === "") return;
 
@@ -81,6 +94,7 @@ function calculate() {
         currentNumber = "";
         previousNumber = "";
         operator = "";
+        justCalculated = false;
         return;
       }
       result = a / b;
@@ -94,4 +108,42 @@ function calculate() {
   currentNumber = String(result);
   previousNumber = "";
   operator = "";
+  justCalculated = true;
 }
+
+// ---------- Button clicks ----------
+
+numberButtons.forEach(button => {
+  button.addEventListener("click", () => appendNumber(button.dataset.number));
+});
+
+operatorButtons.forEach(button => {
+  button.addEventListener("click", () => chooseOperator(button.dataset.operator));
+});
+
+equalsButton.addEventListener("click", calculate);
+clearButton.addEventListener("click", clearAll);
+deleteButton.addEventListener("click", deleteLast);
+
+// ---------- Keyboard ----------
+
+document.addEventListener("keydown", event => {
+  // Don't hijack shortcuts like Ctrl+C or Cmd+R
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  const key = event.key;
+
+  if (/^[0-9]$/.test(key) || key === ".") {
+    appendNumber(key);
+  } else if (["+", "-", "*", "/"].includes(key)) {
+    event.preventDefault(); // stops "/" opening quick-find in some browsers
+    chooseOperator(key);
+  } else if (key === "Enter" || key === "=") {
+    event.preventDefault(); // stops Enter from also "clicking" a focused button
+    calculate();
+  } else if (key === "Backspace") {
+    deleteLast();
+  } else if (key === "Escape" || key.toLowerCase() === "c") {
+    clearAll();
+  }
+});
